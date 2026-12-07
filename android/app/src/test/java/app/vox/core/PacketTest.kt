@@ -63,3 +63,24 @@ class PacketTest {
         assertNull(Packet.decode(p + byteArrayOf(0)))
     }
 }
+
+class PacketVectorTest {
+    /** Same bytes as the iOS test `testFixedEncoding`: both platforms must agree. */
+    @Test
+    fun fixedVector() {
+        val sender = ByteArray(8) { (it + 1).toByte() }
+        val p = Packet(PacketType.PUBLIC_MSG, 7, 0x0102030405060708L, sender, null, "hi".toByteArray())
+        assertEquals("0102070001020304050607080102030405060708" + "0002" + "6869", p.encode().hex())
+    }
+
+    /** RFC 8439 section 2.8.2: the same standard vector the iOS tests check. */
+    @Test
+    fun chachaPolyStandardVector() {
+        val key = "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f".unhex()
+        val nonce = "070000004041424344454647".unhex()
+        val aad = "50515253c0c1c2c3c4c5c6c7".unhex()
+        val plain = "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.".toByteArray()
+        val out = Crypto.aeadSeal(key, nonce, aad, plain)
+        assertEquals("1ae10b594f09e26a7e902ecbd0600691", out.copyOfRange(out.size - 16, out.size).hex())
+    }
+}

@@ -19,7 +19,8 @@ targets:
         CFBundleDisplayName: Vox
         UILaunchScreen: {}
         NSBluetoothAlwaysUsageDescription: Vox uses Bluetooth to find and talk to nearby phones without internet.
-        UIBackgroundModes: [bluetooth-central, bluetooth-peripheral]
+        NSMicrophoneUsageDescription: Vox uses the microphone for voice calls and voice notes.
+        UIBackgroundModes: [bluetooth-central, bluetooth-peripheral, audio]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.vox.ios

@@ -2,7 +2,14 @@ import SwiftUI
 
 @main
 struct VoxApp: App {
+    @StateObject private var model = AppModel()
+
     var body: some Scene {
-        WindowGroup { ContentView() }
+        WindowGroup {
+            RootView()
+                .environmentObject(model)
+                .environmentObject(model.transport)
+                .onAppear { model.startMesh() }
+        }
     }
 }

@@ -18,6 +18,8 @@ targets:
       properties:
         CFBundleDisplayName: Vox
         UILaunchScreen: {}
+        UIUserInterfaceStyle: Dark
+        UIAppFonts: [VT323-Regular.ttf, ShareTechMono-Regular.ttf, UnifrakturMaguntia-Book.ttf]
         NSBluetoothAlwaysUsageDescription: Vox uses Bluetooth to find and talk to nearby phones without internet.
         NSMicrophoneUsageDescription: Vox uses the microphone for voice calls and voice notes.
         UIBackgroundModes: [bluetooth-central, bluetooth-peripheral, audio]

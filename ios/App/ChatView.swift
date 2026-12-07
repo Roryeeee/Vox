@@ -6,6 +6,7 @@ import VoxCore
 struct ChatView: View {
     let convo: String
     @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var recording = false
     @State private var pickerItem: PhotosPickerItem?
@@ -17,35 +18,34 @@ struct ChatView: View {
     private var isDM: Bool { convo.hasPrefix("dm:") }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 6) {
-                        ForEach(messages) { m in
-                            BubbleView(msg: m, showName: isMesh || isGroup).id(m.id)
+        ZStack {
+            Phos.void.ignoresSafeArea()
+            VStack(spacing: 0) {
+                header
+                Rule()
+                PText("+++ CHANNEL OPEN · SEALED +++", size: 16, color: Phos.greenDim, glow: false, align: .center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 6)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 12) {
+                            ForEach(messages) { m in
+                                BubbleView(msg: m, showName: isMesh || isGroup).id(m.id)
+                            }
                         }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
                     }
-                    .padding(8)
+                    .onChange(of: messages.count) { _ in
+                        if let last = messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
+                    }
                 }
-                .onChange(of: messages.count) { _ in
-                    if let last = messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
-                }
-            }
-            Divider()
-            inputBar
-        }
-        .navigationTitle(convoTitle(convo, model.state))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                if isDM {
-                    Button("Call") { model.messenger.startCall(peerId: String(convo.dropFirst(3))) }
-                } else if isGroup {
-                    Button("Info") { showInfo = true }
-                }
+                Rectangle().fill(Phos.metalLight).frame(height: 2)
+                inputBar
             }
         }
-        .sheet(isPresented: $showInfo) { GroupInfoView(gid: String(convo.dropFirst(4))) }
+        .toolbar(.hidden, for: .navigationBar)
+        .fullScreenCover(isPresented: $showInfo) { GroupInfoView(gid: String(convo.dropFirst(4))) }
         .onChange(of: pickerItem) { item in
             guard let item else { return }
             Task {
@@ -57,20 +57,39 @@ struct ChatView: View {
         }
     }
 
-    private var inputBar: some View {
-        HStack(spacing: 8) {
-            if !isMesh {
-                PhotosPicker(selection: $pickerItem, matching: .images) { Text("Photo") }
+    private var header: some View {
+        HStack {
+            VoxButton(title: "‹ Back", style: .dark, small: true) { dismiss() }
+            GothicTitle(convoTitle(convo, model.state), size: 22).frame(maxWidth: .infinity)
+            if isDM {
+                VoxButton(title: "Vox-Link", small: true) { model.messenger.startCall(peerId: String(convo.dropFirst(3))) }
+            } else if isGroup {
+                VoxButton(title: "Roster", small: true) { showInfo = true }
+            } else {
+                Color.clear.frame(width: 64, height: 1)
             }
-            TextField("Message", text: $text, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
-                .lineLimit(1...4)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 10)
+    }
+
+    private var inputBar: some View {
+        HStack(spacing: 6) {
+            if !isMesh {
+                PhotosPicker(selection: $pickerItem, matching: .images) {
+                    Text("PICT")
+                        .font(CogFont.label(12))
+                        .tracking(2)
+                        .foregroundColor(Phos.green)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(CutShape.all(7).fill(Color(hex: 0x0B160F)))
+                        .overlay(CutShape.all(7).stroke(Phos.greenDim, lineWidth: 1))
+                }
+            }
+            TerminalField(text: $text, placeholder: "Enter text…", multiline: true)
             if text.trimmingCharacters(in: .whitespaces).isEmpty && !isMesh {
-                Text(recording ? "Release to send" : "Hold to talk")
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(recording ? Color.red : Color.accentColor)
-                    .foregroundColor(.white)
-                    .clipShape(Capsule())
+                HoldPill(text: recording ? "Release" : "Hold to Vox", pressed: recording)
                     .gesture(
                         DragGesture(minimumDistance: 0)
                             .onChanged { _ in
@@ -87,13 +106,14 @@ struct ChatView: View {
                             }
                     )
             } else {
-                Button("Send") {
+                VoxButton(title: "Transmit", small: true) {
                     model.messenger.sendText(convo: convo, text: text)
                     text = ""
                 }
             }
         }
         .padding(8)
+        .background(Color(hex: 0x030705))
     }
 
     /// Shrinks a photo to about 360 px and at most ~45 KB of JPEG.
@@ -119,58 +139,90 @@ struct BubbleView: View {
     let showName: Bool
     @EnvironmentObject var model: AppModel
 
-    private static let timeFormat: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return f
-    }()
-
     var body: some View {
         if msg.kind == MsgKind.system {
-            Text(msg.text).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+            PText("+++ \(msg.text.uppercased()) +++", size: 16, color: Phos.greenDim, glow: false, align: .center)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
         } else {
             HStack {
                 if msg.outgoing { Spacer(minLength: 40) }
-                VStack(alignment: .leading, spacing: 4) {
-                    if showName && !msg.outgoing { Text(msg.senderName).font(.caption2).foregroundStyle(.secondary) }
-                    content
-                    Text(timeText).font(.caption2).foregroundStyle(.secondary)
+                VStack(alignment: msg.outgoing ? .trailing : .leading, spacing: 3) {
+                    if showName && !msg.outgoing {
+                        Label2(msg.senderName, color: Phos.muted, size: 10).padding(.leading, 4)
+                    }
+                    if msg.outgoing {
+                        OutgoingBlock { content(ink: Color(hex: 0x02140A)) }
+                    } else {
+                        IncomingBlock { content(ink: Phos.bone) }
+                    }
+                    statusLine
                 }
-                .padding(10)
-                .background(msg.outgoing ? Color.accentColor.opacity(0.25) : Color.gray.opacity(0.2))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
                 if !msg.outgoing { Spacer(minLength: 40) }
             }
         }
     }
 
-    private var timeText: String {
-        let time = BubbleView.timeFormat.string(from: Date(timeIntervalSince1970: Double(msg.ts) / 1000))
-        if msg.status == MsgStatus.failed { return time + " failed" }
-        if !msg.outgoing { return time }
-        switch msg.status {
-        case MsgStatus.sending: return time + " sending…"
-        case MsgStatus.sent: return time + " sent"
-        default: return time + " delivered"
+    @ViewBuilder private func content(ink: Color) -> some View {
+        switch msg.kind {
+        case MsgKind.image:
+            pictContent
+        case MsgKind.voice:
+            voiceContent(ink: ink)
+        default:
+            PText(msg.text, size: 21, color: ink, glow: !msg.outgoing)
         }
     }
 
-    @ViewBuilder private var content: some View {
-        switch msg.kind {
-        case MsgKind.image:
-            if let path = msg.filePath, let image = UIImage(contentsOfFile: path) {
-                Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: 260)
-            } else {
-                Text("Receiving photo… \(msg.progress)%")
-            }
-        case MsgKind.voice:
-            if let path = msg.filePath {
-                Button("Play voice note (\(String(format: "%.1f", model.audio.clipSeconds(path: path))) s)") { model.audio.playClip(path: path) }
-            } else {
-                Text("Receiving voice note… \(msg.progress)%")
-            }
-        default:
-            Text(msg.text)
+    @ViewBuilder private var pictContent: some View {
+        if let path = msg.filePath, let image = UIImage(contentsOfFile: path) {
+            Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: 240).pictTint()
+            PText("PICT-CAPTURE", size: 15, color: msg.outgoing ? Color(hex: 0x02140A) : Phos.green)
+        } else if msg.filePath != nil {
+            PText("PICT CORRUPTED", size: 19, color: Phos.bloodLight)
+        } else {
+            PText("RECEIVING PICT… \(msg.progress)%", size: 19, color: Phos.green)
         }
+    }
+
+    @ViewBuilder private func voiceContent(ink: Color) -> some View {
+        if let path = msg.filePath {
+            HStack(spacing: 10) {
+                Button { model.audio.playClip(path: path) } label: {
+                    PText("▶", size: 14, color: Phos.green, glow: false)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(msg.outgoing ? Color(hex: 0x02140A) : Phos.greenDeep))
+                }
+                .buttonStyle(.plain)
+                HStack(spacing: 2) {
+                    ForEach(Array([6, 10, 16, 8, 20, 12, 22, 9, 14, 18, 7, 12, 20, 10, 6].enumerated()), id: \.offset) { entry in
+                        Rectangle().fill(ink).frame(width: 3, height: CGFloat(entry.element))
+                    }
+                }
+                PText(String(format: "%.1fs", model.audio.clipSeconds(path: path)), size: 17, color: ink, glow: false)
+            }
+        } else {
+            PText("RECEIVING VOX-CLIP… \(msg.progress)%", size: 19, color: ink)
+        }
+    }
+
+    private var statusLine: some View {
+        HStack(spacing: 0) {
+            PText(clockText(msg.ts) + "  ", size: 15, color: Phos.greenDim, glow: false)
+            if msg.status == MsgStatus.failed {
+                PText("SIGNAL LOST", size: 16, color: Phos.bloodLight)
+            } else if msg.outgoing {
+                switch msg.status {
+                case MsgStatus.sending:
+                    PText("TRANSMITTING…", size: 16, color: Phos.amber)
+                case MsgStatus.sent:
+                    PText("SENT +", size: 16, color: Phos.greenDim)
+                default:
+                    CheckRing()
+                    PText(" RECEIVED ++", size: 16, color: Phos.green)
+                }
+            }
+        }
+        .padding(.horizontal, 4)
     }
 }

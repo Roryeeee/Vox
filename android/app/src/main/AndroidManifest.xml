@@ -25,7 +25,7 @@
         android:name=".VoxApp"
         android:allowBackup="false"
         android:label="Vox"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/Theme.Vox">
         <activity
             android:name=".MainActivity"
             android:exported="true"

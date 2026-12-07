@@ -16,10 +16,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,14 +38,32 @@ import app.vox.ui.ChatScreen
 import app.vox.ui.GroupInfoScreen
 import app.vox.ui.HomeScreen
 import app.vox.ui.NewGroupScreen
+import app.vox.ui.SplashScreen
+import app.vox.ui.components.PText
+import app.vox.ui.components.VoxButton
+import app.vox.ui.theme.CrtOverlay
+import app.vox.ui.theme.Phos
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val mesh = (application as VoxApp).mesh
         setContent {
-            MaterialTheme {
-                Surface(Modifier.fillMaxSize()) { VoxRoot(mesh) }
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Phos.Green, onPrimary = Color(0xFF02140A), background = Phos.Void, onBackground = Phos.Bone,
+                    surface = Phos.Void, onSurface = Phos.Bone,
+                ),
+            ) {
+                Surface(Modifier.fillMaxSize(), color = Phos.Void) {
+                    Box(Modifier.fillMaxSize()) {
+                        var showSplash by rememberSaveable { mutableStateOf(true) }
+                        if (showSplash) SplashScreen(onDone = { showSplash = false }) else VoxRoot(mesh)
+                        CrtOverlay()
+                    }
+                }
             }
         }
     }
@@ -96,10 +115,12 @@ fun VoxRoot(mesh: Mesh) {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Vox needs Bluetooth permission to find nearby phones.")
-            Button(onClick = { launcher.launch(allPermissions().toTypedArray()) }, modifier = Modifier.padding(top = 16.dp)) {
-                Text("Allow")
-            }
+            PText("++ AUSPEX ARRAY OFFLINE ++", size = 22.sp, color = Phos.Green, textAlign = TextAlign.Center)
+            PText(
+                "Vox needs permission to use Bluetooth, so it can find other vox-casters nearby.",
+                Modifier.padding(top = 10.dp), size = 20.sp, color = Phos.Bone, textAlign = TextAlign.Center,
+            )
+            VoxButton("Grant access", { launcher.launch(allPermissions().toTypedArray()) }, Modifier.padding(top = 18.dp))
         }
         return
     }

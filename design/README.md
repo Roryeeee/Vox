@@ -1,6 +1,6 @@
 # Vox design prototype
 
-`prototype.html` is a clickable browser mock-up of the Imperial vox-caster look (splash with spinning eagle, channels, chat,
+`prototype.html` is a clickable browser mock-up of the green-phosphor cogitator look (splash with spinning eagle, channels, chat,
 Auspex radar, Cogitator Rites, Vox-Link call). Open it in a browser: `xdg-open design/prototype.html`.
 
 Review shortcuts (add to the URL): `#splash #channels #mesh #chat #sent #auspex #rites #relay #purge #call`.

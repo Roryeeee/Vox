@@ -7,14 +7,14 @@ AQUILA = f'''
 <symbol id="aquila" viewBox="0 0 200 200">
  <defs>
   <linearGradient id="brassG" x1="0" y1="0" x2="0" y2="1">
-   <stop offset="0" stop-color="#F6DE98"/><stop offset=".35" stop-color="#C79A48"/>
-   <stop offset=".7" stop-color="#8A6429"/><stop offset="1" stop-color="#5A4018"/>
+   <stop offset="0" stop-color="#D9FFE4"/><stop offset=".35" stop-color="#6BEB92"/>
+   <stop offset=".7" stop-color="#27A055"/><stop offset="1" stop-color="#0F5A2C"/>
   </linearGradient>
   <linearGradient id="sheen" gradientUnits="userSpaceOnUse" x1="-120" y1="0" x2="-40" y2="70">
    <animate attributeName="x1" values="-140;300" dur="3.4s" repeatCount="indefinite"/>
    <animate attributeName="x2" values="-60;380" dur="3.4s" repeatCount="indefinite"/>
    <stop offset="0" stop-color="#fff" stop-opacity="0"/>
-   <stop offset=".5" stop-color="#fff6d0" stop-opacity=".75"/>
+   <stop offset=".5" stop-color="#c8ffd9" stop-opacity=".38"/>
    <stop offset="1" stop-color="#fff" stop-opacity="0"/>
   </linearGradient>
   <g id="aqHalf">
@@ -26,14 +26,14 @@ AQUILA = f'''
    <path d="{c['tail']}"/><path d="{c['body']}"/><path d="{c['crown']}"/><path d="{c['cog']}"/>
   </g>
  </defs>
- <circle cx="100" cy="100" r="88" fill="none" stroke="#6B4F22" stroke-width="1.2"/>
- <use href="#aqAll" fill="url(#brassG)" stroke="#2a1d0a" stroke-width=".8"/>
- <g stroke="#2a1d0a" stroke-width=".9" fill="none" stroke-linecap="round">
+ <circle cx="100" cy="100" r="88" fill="none" stroke="#2F8A4C" stroke-width="1.2"/>
+ <use href="#aqAll" fill="url(#brassG)" stroke="#03170a" stroke-width=".8"/>
+ <g stroke="#03170a" stroke-width=".9" fill="none" stroke-linecap="round">
   <path d="{h['ribs']}"/><path d="{h['ribs']}" transform="translate(200,0) scale(-1,1)"/>
  </g>
- <path d="{c['skull']}" fill="#0A0907"/>
- <circle cx="95.5" cy="88" r="2.6" fill="#B5893E"/><circle cx="104.5" cy="88" r="2.6" fill="#B5893E"/>
- <circle cx="63" cy="40" r="2" fill="#0A0907"/><circle cx="137" cy="40" r="2" fill="#0A0907"/>
+ <path d="{c['skull']}" fill="#010603"/>
+ <circle cx="95.5" cy="88" r="2.6" fill="#7DFF9A"/><circle cx="104.5" cy="88" r="2.6" fill="#7DFF9A"/>
+ <circle cx="63" cy="40" r="2" fill="#010603"/><circle cx="137" cy="40" r="2" fill="#010603"/>
  <use href="#aqAll" fill="url(#sheen)"/>
 </symbol>
 </svg>

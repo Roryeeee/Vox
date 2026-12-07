@@ -1,0 +1,29 @@
+name: Vox
+options:
+  bundleIdPrefix: app.vox
+  deploymentTarget:
+    iOS: "16.0"
+packages:
+  VoxCore:
+    path: VoxCore
+targets:
+  Vox:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - package: VoxCore
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Vox
+        UILaunchScreen: {}
+        NSBluetoothAlwaysUsageDescription: Vox uses Bluetooth to find and talk to nearby phones without internet.
+        UIBackgroundModes: [bluetooth-central, bluetooth-peripheral]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.vox.ios
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        SWIFT_VERSION: 5.9
+        TARGETED_DEVICE_FAMILY: 1

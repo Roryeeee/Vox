@@ -1,0 +1,22 @@
+# Android
+android/.gradle/
+android/build/
+android/**/build/
+android/local.properties
+*.apk
+*.aab
+# iOS
+ios/*.xcodeproj
+ios/build/
+ios/.build/
+*.ipa
+*.xcarchive
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+# Secrets
+*.jks
+*.keystore
+*.p12
+*.mobileprovision

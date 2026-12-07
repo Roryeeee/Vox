@@ -1,0 +1,43 @@
+name: iOS (unsigned IPA)
+
+# macOS minutes are 10x on private repos: run only on tags or by hand.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    if: hashFiles('ios/project.yml') != ''
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Test VoxCore
+        working-directory: ios/VoxCore
+        run: swift test
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+      - name: Archive (unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild -scheme Vox -sdk iphoneos -configuration Release \
+            -archivePath build/Vox.xcarchive archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      - name: Package IPA
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Vox.xcarchive/Products/Applications/Vox.app Payload/
+          zip -qr Vox.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vox.ipa
+          path: ios/Vox.ipa
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ios/Vox.ipa

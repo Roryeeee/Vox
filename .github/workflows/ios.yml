@@ -9,7 +9,6 @@ on:
 jobs:
   build:
     runs-on: macos-15
-    if: hashFiles('ios/project.yml') != ''
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen

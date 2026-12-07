@@ -268,7 +268,7 @@ public final class Messenger: LinkTransportListener {
         peerMap[id] = PeerInfo(id: id, nick: name, xPub: xPub, edPub: edPub, lastSeen: clock(), online: true)
         uiDirty = true
         dirty = true
-        if p.ttl == Wire.defaultTTL, let linkId {
+        if p.ttl == Wire.defaultTTL, let linkId, linkId != netLinkId {
             linkPeer[linkId] = id
             resolveDuplicateLinks(id)
         }

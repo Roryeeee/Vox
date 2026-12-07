@@ -1,5 +1,8 @@
 import Foundation
 
+/// Link id of the internet link (Bluetooth links are "c:..." and "p:...").
+public let netLinkId = "net"
+
 public protocol LinkTransportListener: AnyObject {
     func linkUp(_ linkId: String)
     func linkDown(_ linkId: String)

@@ -1,5 +1,7 @@
 package app.vox.core
 
+const val NET_LINK = "net"
+
 /** A set of live point-to-point links to neighbouring phones (Bluetooth today). */
 interface LinkTransport {
     interface Listener {

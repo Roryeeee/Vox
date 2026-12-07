@@ -14,5 +14,12 @@ For the relay test you need a third phone.
 9. **Relay** (3 phones) – put A and C out of each other's range with B in the middle; A's message should still reach C.
 10. **Android ↔ iPhone** – repeat 1–8 across platforms.
 
+## Testing over the internet (different places)
+
+1. On both phones: Settings → Internet fallback. Turn it on, type the **same long passphrase**, leave the server as is, tap **Apply**.
+2. Status should say **Connected** on both. Within ~30 s each phone lists the other under Nearby.
+3. Repeat checks 2–8 above. Everything works the same; it just travels over the internet.
+4. With the internet link on, Bluetooth still works. When you are together, both are used.
+
 If something fails, note what you did, what each phone's Nearby/log status said, and send it over.
 Unit tests (packet format, crypto, ADPCM, mesh routing, relay) run in GitHub Actions after each build.

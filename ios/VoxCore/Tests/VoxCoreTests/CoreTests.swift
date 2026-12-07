@@ -176,3 +176,35 @@ final class MeshRouterTests: XCTestCase {
         XCTAssertTrue(sizes.allSatisfy { $0 <= Wire.maxPacket })
     }
 }
+
+final class InternetTests: XCTestCase {
+    func testMqttPublishRoundTripAcrossSplitChunks() {
+        let payload = Data((0..<300).map { UInt8(truncatingIfNeeded: $0) })
+        let bytes = MqttCodec.publish(topic: "vox/v1/abc", payload: payload) + MqttCodec.pingRequest()
+        var seen = [(Int, Int, Data)]()
+        let parser = MqttParser()
+        parser.feed(bytes.sub(0, 1)) { seen.append(($0, $1, $2)) }
+        parser.feed(bytes.sub(1, 100)) { seen.append(($0, $1, $2)) }
+        parser.feed(bytes.sub(100, bytes.count)) { seen.append(($0, $1, $2)) }
+        XCTAssertEqual(seen.count, 2)
+        XCTAssertEqual(seen[0].0, 3)
+        XCTAssertEqual(MqttCodec.publishPayload(flags: seen[0].1, body: seen[0].2), payload)
+        XCTAssertEqual(seen[1].0, 12)
+    }
+
+    func testMqttConnectBytes() {
+        XCTAssertEqual(MqttCodec.connect(clientId: "abc", keepAlive: 30).hex, "100f0004" + "4d515454" + "0402" + "001e" + "0003616263")
+    }
+
+    func testRoomKeyDeterministic() {
+        let a = Crypto.deriveRoom("correct horse")
+        XCTAssertEqual(a.roomId, Crypto.deriveRoom("correct horse").roomId)
+        XCTAssertNotEqual(a.roomId, Crypto.deriveRoom("correct horsf").roomId)
+        XCTAssertEqual(a.key.count, 32)
+    }
+
+    /// Same value as the Android test (computed independently with Python's hashlib).
+    func testRoomKeyFixedVector() {
+        XCTAssertEqual(Crypto.deriveRoom("vox test passphrase").roomId, "ab203715aa341af981ad1a7d4ab0cabb")
+    }
+}

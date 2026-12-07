@@ -113,8 +113,12 @@ struct NearbyTab: View {
 
 struct SettingsTab: View {
     @EnvironmentObject var model: AppModel
+    @EnvironmentObject var net: InternetTransport
     @State private var nickname = ""
     @State private var confirmWipe = false
+    @State private var netOn = false
+    @State private var netUrl = ""
+    @State private var netPass = ""
 
     var body: some View {
         NavigationStack {
@@ -122,6 +126,17 @@ struct SettingsTab: View {
                 Section("Nickname") {
                     TextField("Your nickname", text: $nickname)
                     Button("Save nickname") { model.messenger.setNickname(nickname) }
+                }
+                Section("Internet fallback") {
+                    Toggle("Use the internet when available", isOn: $netOn)
+                    SecureField("Room passphrase (same on both phones)", text: $netPass)
+                    TextField("Server (MQTT over wss://)", text: $netUrl)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button("Apply") { model.applyInternet(enabled: netOn, url: netUrl, passphrase: netPass) }
+                    Text("Status: \(net.status)").font(.footnote)
+                    Text("Messages are end-to-end encrypted and wrapped again with a key from your passphrase. The server only sees scrambled data and your IP address. Use a long passphrase and share it only with people you trust.")
+                        .font(.footnote)
                 }
                 Section("Your ID") { Text(model.myId).font(.system(.footnote, design: .monospaced)) }
                 Section("Fingerprint (compare with a friend in person)") {
@@ -136,7 +151,12 @@ struct SettingsTab: View {
                 }
             }
             .navigationTitle("Settings")
-            .onAppear { nickname = model.state.nickname }
+            .onAppear {
+                nickname = model.state.nickname
+                netOn = model.netEnabled
+                netUrl = model.netUrl
+                netPass = model.netPassphrase
+            }
             .onChange(of: model.state.nickname) { nickname = $0 }
             .confirmationDialog("Erase identity, chats, groups and files, then close the app?", isPresented: $confirmWipe, titleVisibility: .visible) {
                 Button("Erase everything", role: .destructive) {

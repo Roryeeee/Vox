@@ -276,7 +276,7 @@ class Messenger(
         peerMap[id] = PeerInfo(id, name, xPub, edPub, clock(), true)
         publishPeers()
         dirty = true
-        if (p.ttl == Wire.DEFAULT_TTL && linkId != null) {
+        if (p.ttl == Wire.DEFAULT_TTL && linkId != null && linkId != NET_LINK) {
             linkPeer[linkId] = id
             resolveDuplicateLinks(id)
         }

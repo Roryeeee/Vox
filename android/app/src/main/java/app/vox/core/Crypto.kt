@@ -123,6 +123,23 @@ object Crypto {
         }
     }
 
+    // ---- internet room (outer encryption layer, see protocol/SPEC.md §8)
+
+    /** Turns a shared passphrase into a hidden room name and a 32-byte key. */
+    fun deriveRoom(passphrase: String): Pair<String, ByteArray> {
+        val pass = passphrase.toByteArray(Charsets.UTF_8)
+        val md = MessageDigest.getInstance("SHA-256")
+        var h = md.digest("vox-room-v1".toByteArray(Charsets.UTF_8) + pass)
+        repeat(50_000) {
+            md.update(h)
+            md.update(pass)
+            h = md.digest()
+        }
+        val roomId = sha256("id".toByteArray(Charsets.UTF_8) + h).copyOf(16).hex()
+        val key = sha256("key".toByteArray(Charsets.UTF_8) + h)
+        return Pair(roomId, key)
+    }
+
     // ---- nonces
 
     fun fileNonce(fileId: ByteArray, index: Int): ByteArray =

@@ -8,7 +8,8 @@ struct VoxApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(model)
-                .environmentObject(model.transport)
+                .environmentObject(model.ble)
+                .environmentObject(model.net)
                 .onAppear { model.startMesh() }
         }
     }

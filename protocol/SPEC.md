@@ -72,3 +72,18 @@ Voice notes are files with `mime = audio/x-vox-adpcm`: frames concatenated, max 
 - Public and group messages: best effort.
 - Files: the receiver asks for missing chunks (FILE_NACK) every ~4 s of no progress; the sender keeps the file and key.
 - Calls: OFFER is re-sent every 2 s for 30 s. Voice frames are never retried.
+
+## 8. Internet link (optional)
+
+When both phones are online they can also exchange the *same packets* over the internet. The internet is treated as one more link (id `net`) next to Bluetooth, so mesh rules, encryption and receipts are unchanged, and a phone with both Bluetooth and internet bridges the two.
+
+- **Server:** any MQTT 3.1.1 broker reachable over secure WebSocket (default `wss://broker.hivemq.com:8884/mqtt`, subprotocol `mqtt`). QoS 0, clean session, keep-alive 30 s, ping every 20 s. The broker only forwards bytes.
+- **Room:** both phones enter the same passphrase.
+  `h0 = SHA-256("vox-room-v1" ‖ pass)`; repeat 50 000 times `h = SHA-256(h ‖ pass)`.
+  `roomId = SHA-256("id" ‖ h)[0..16]` as hex; `roomKey = SHA-256("key" ‖ h)`.
+  Topic = `vox/v1/<roomId>`.
+- **Frame:** `nonce(12) ‖ ChaCha20-Poly1305(roomKey, nonce, aad="vox-net", packetBytes)`. The packet is exactly what would be written to a Bluetooth link (≤ 182 bytes).
+- **What the broker learns:** your IP address, when and how much you send, and a hashed room name. It cannot read packets, public chat, who talks to whom, or packet types.
+- **What a room member learns:** members of a room see each other's public mesh chat and announcements (nicknames, public keys). Private messages, groups, files and calls stay end-to-end encrypted to their recipients.
+- The passphrase is stretched only by hashing; use a long, random one. Anyone who guesses it can join the room.
+- Packets from the internet link are never treated as "direct neighbours" for the duplicate-link rule in §1.

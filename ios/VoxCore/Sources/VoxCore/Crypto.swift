@@ -113,6 +113,23 @@ public enum Crypto {
         return aeadOpen(key: key, nonce: nonce, aad: senderId + myId, data: data.sub(44, data.count))
     }
 
+    // MARK: internet room (outer encryption layer, see protocol/SPEC.md §8)
+
+    /// Turns a shared passphrase into a hidden room name and a 32-byte key.
+    public static func deriveRoom(_ passphrase: String) -> (roomId: String, key: Data) {
+        let pass = Data(passphrase.utf8)
+        var h = Data(SHA256.hash(data: Data("vox-room-v1".utf8) + pass))
+        for _ in 0..<50_000 {
+            var hasher = SHA256()
+            hasher.update(data: h)
+            hasher.update(data: pass)
+            h = Data(hasher.finalize())
+        }
+        let roomId = sha256(Data("id".utf8) + h).sub(0, 16).hex
+        let key = sha256(Data("key".utf8) + h)
+        return (roomId, key)
+    }
+
     // MARK: nonces
 
     public static func fileNonce(fileId: Data, index: Int) -> Data {

@@ -31,6 +31,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -137,7 +138,7 @@ private fun NearbyTab(mesh: Mesh, onOpenChat: (String) -> Unit) {
     val m = mesh.messenger
     val peers by m.peers.collectAsStateWithLifecycle()
     val links by m.linkCount.collectAsStateWithLifecycle()
-    val status by mesh.transport.status.collectAsStateWithLifecycle()
+    val status by mesh.ble.status.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
         Text("$status · direct links: $links", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))
         if (peers.isEmpty()) Text("Nobody found yet. Keep Vox open on both phones, close together.", modifier = Modifier.padding(horizontal = 16.dp))
@@ -168,6 +169,7 @@ private fun SettingsTab(mesh: Mesh) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(value = edit, onValueChange = { edit = it.take(24) }, label = { Text("Your nickname") }, singleLine = true)
         Button(onClick = { m.setNickname(edit) }) { Text("Save nickname") }
+        InternetSection(mesh)
         Text("Your ID", style = MaterialTheme.typography.titleSmall)
         Text(m.myId)
         Text("Fingerprint (compare with a friend in person)", style = MaterialTheme.typography.titleSmall)
@@ -193,6 +195,29 @@ private fun SettingsTab(mesh: Mesh) {
                 }) { Text("Erase") }
             },
             dismissButton = { TextButton(onClick = { confirmWipe = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun InternetSection(mesh: Mesh) {
+    val status by mesh.net.status.collectAsStateWithLifecycle()
+    var enabled by remember { mutableStateOf(mesh.netEnabled) }
+    var url by remember { mutableStateOf(mesh.netUrl) }
+    var pass by remember { mutableStateOf(mesh.netPassphrase) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Internet fallback", style = MaterialTheme.typography.titleSmall)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Switch(checked = enabled, onCheckedChange = { enabled = it })
+            Text(if (enabled) "On" else "Off")
+        }
+        OutlinedTextField(value = pass, onValueChange = { pass = it }, label = { Text("Room passphrase (same on both phones)") }, singleLine = true)
+        OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("Server (MQTT over wss://)") }, singleLine = true)
+        Button(onClick = { mesh.applyInternet(enabled, url, pass) }) { Text("Apply") }
+        Text("Status: $status", style = MaterialTheme.typography.bodySmall)
+        Text(
+            "Messages are end-to-end encrypted and wrapped again with a key from your passphrase. The server only sees scrambled data and your IP address. Use a long passphrase and share it only with people you trust.",
+            style = MaterialTheme.typography.bodySmall,
         )
     }
 }

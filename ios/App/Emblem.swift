@@ -10,9 +10,56 @@ import UIKit
 /// The splash screen, headers and call screen will then show (and spin) your image.
 /// Delete the file to go back to the drawn eagle. See docs/branding.md.
 /// ================================================================================
-private let customEmblem: UIImage? = {
-    guard let path = Bundle.main.path(forResource: "emblem", ofType: "png") else { return nil }
-    return UIImage(contentsOfFile: path)
+/// The user's logo, cropped to its artwork. `tint` is true for a dark logo, which would vanish on the black screen.
+private struct CustomEmblem {
+    let image: UIImage
+    let tint: Bool
+}
+
+private let customEmblem: CustomEmblem? = {
+    guard let path = Bundle.main.path(forResource: "emblem", ofType: "png"),
+          let ui = UIImage(contentsOfFile: path), let cg = ui.cgImage else { return nil }
+    let w = cg.width
+    let h = cg.height
+    var px = [UInt8](repeating: 0, count: w * h * 4)
+    let drew: Bool = px.withUnsafeMutableBytes { raw -> Bool in
+        guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return true
+    }
+    guard drew else { return CustomEmblem(image: ui, tint: false) }
+    var minX = w, minY = h, maxX = -1, maxY = -1
+    var lum = 0.0
+    var n = 0
+    for y in 0..<h {
+        for x in 0..<w {
+            let i = (y * w + x) * 4
+            let a = Int(px[i + 3])
+            if a > 24 {
+                minX = min(minX, x); maxX = max(maxX, x)
+                minY = min(minY, y); maxY = max(maxY, y)
+                // premultiplied: undo the alpha to get the real colour
+                let af = Double(a) / 255
+                let r = Double(px[i]) / 255 / af
+                let g = Double(px[i + 1]) / 255 / af
+                let b = Double(px[i + 2]) / 255 / af
+                lum += 0.299 * r + 0.587 * g + 0.114 * b
+                n += 1
+            }
+        }
+    }
+    guard maxX >= 0 else { return CustomEmblem(image: ui, tint: false) }
+    let pad = Int(Double(max(maxX - minX, maxY - minY)) * 0.04)
+    let x0 = max(0, minX - pad)
+    let y0 = max(0, minY - pad)
+    let x1 = min(w, maxX + pad + 1)
+    let y1 = min(h, maxY + pad + 1)
+    guard let cropped = cg.cropping(to: CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)) else {
+        return CustomEmblem(image: ui, tint: false)
+    }
+    return CustomEmblem(image: UIImage(cgImage: cropped), tint: n > 0 && lum / Double(n) < 0.30)
 }()
 
 /// Tiny parser for the absolute SVG path commands the eagle uses: M L Q C Z.
@@ -97,8 +144,14 @@ struct EmblemView: View {
     private let outline = Color(hex: 0x03170A)
 
     var body: some View {
-        if let img = customEmblem {
-            Image(uiImage: img).resizable().scaledToFit()
+        if let custom = customEmblem {
+            if custom.tint {
+                Image(uiImage: custom.image).renderingMode(.template).resizable().scaledToFit()
+                    .foregroundColor(Phos.green)
+                    .shadow(color: Phos.green.opacity(0.6), radius: 8)
+            } else {
+                Image(uiImage: custom.image).resizable().scaledToFit()
+            }
         } else {
             drawn
         }

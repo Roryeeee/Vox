@@ -1,6 +1,7 @@
 package app.vox.ui.components
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -17,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
@@ -42,10 +44,49 @@ import app.vox.ui.theme.Phos
  */
 const val CUSTOM_EMBLEM_ASSET = "emblem.png"
 
-private fun loadCustomEmblem(context: Context): ImageBitmap? = try {
-    context.assets.open(CUSTOM_EMBLEM_ASSET).use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
-} catch (e: Exception) {
-    null
+/** The user's logo, cropped to its artwork. [tint] is true for a dark logo, which would vanish on the black screen. */
+private class CustomEmblem(val image: ImageBitmap, val tint: Boolean)
+
+private fun loadCustomEmblem(context: Context): CustomEmblem? {
+    return try {
+        val src = context.assets.open(CUSTOM_EMBLEM_ASSET).use { BitmapFactory.decodeStream(it) } ?: return null
+        val w = src.width
+        val h = src.height
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        var minX = w
+        var minY = h
+        var maxX = -1
+        var maxY = -1
+        var lum = 0.0
+        var n = 0
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val c = px[y * w + x]
+                if ((c ushr 24) > 24) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                    val r = (c shr 16) and 0xFF
+                    val g = (c shr 8) and 0xFF
+                    val b = c and 0xFF
+                    lum += (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+                    n++
+                }
+            }
+        }
+        if (maxX < 0) return CustomEmblem(src.asImageBitmap(), false)
+        val pad = (maxOf(maxX - minX, maxY - minY) * 0.04f).toInt()
+        val x0 = maxOf(0, minX - pad)
+        val y0 = maxOf(0, minY - pad)
+        val x1 = minOf(w, maxX + pad + 1)
+        val y1 = minOf(h, maxY + pad + 1)
+        val cropped: Bitmap = Bitmap.createBitmap(src, x0, y0, x1 - x0, y1 - y0)
+        CustomEmblem(cropped.asImageBitmap(), tint = n > 0 && lum / n < 0.30)
+    } catch (e: Exception) {
+        null
+    }
 }
 
 /** The drawn eagle, parsed once from [EaglePaths]. */
@@ -77,7 +118,10 @@ fun Emblem(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val custom = remember { loadCustomEmblem(context) }
     if (custom != null) {
-        Image(custom, contentDescription = "Vox emblem", modifier = modifier.aspectRatio(1f), contentScale = ContentScale.Fit)
+        Image(
+            custom.image, contentDescription = "Vox emblem", modifier = modifier, contentScale = ContentScale.Fit,
+            colorFilter = if (custom.tint) ColorFilter.tint(Phos.Green) else null,
+        )
         return
     }
 

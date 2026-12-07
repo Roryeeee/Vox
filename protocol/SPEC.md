@@ -7,8 +7,8 @@ Test vectors in `protocol/test-vectors/` are the arbiter when the two implementa
 
 | Item | Value |
 |---|---|
-| Service UUID | `TBD-generate-once` (random 128-bit, fixed forever once chosen) |
-| Characteristic | one, properties: write-without-response + notify |
+| Service UUID | `72f7ffbb-278a-4bba-b0f1-66d9528c3583` (frozen) |
+| Characteristic UUID | `a2e356d5-51a1-438b-bbfb-0187f102f388` (frozen); one characteristic, properties: write-without-response + notify |
 | Roles | every device is both peripheral (advertise + accept writes) and central (scan + connect) |
 | MTU | request 512; use `min(negotiated - 3, 512)` as the chunk size |
 | Framing | one Vox packet per GATT write/notify, or one `FRAGMENT` packet if larger than the chunk size |
@@ -75,6 +75,5 @@ Fragments are relayed individually, reassembled only at the destination, and dis
 
 ## 7. Open questions
 
-- Pick and freeze the service UUID.
 - Decide Wi-Fi Direct upgrade handshake (M8).
 - Nostr event kinds for internet fallback (M9).

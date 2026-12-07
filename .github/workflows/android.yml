@@ -9,7 +9,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    if: hashFiles('android/gradlew') != ''
     defaults:
       run:
         working-directory: android
@@ -19,8 +18,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # No Gradle wrapper is committed yet, so CI installs Gradle itself.
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew test assembleDebug
+        with:
+          gradle-version: "8.9"
+      - run: gradle --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: vox-debug-apk

@@ -14,7 +14,6 @@ import androidx.core.content.ContextCompat
 object Notifier {
     const val CHANNEL_MESSAGES = "messages"
     const val CHANNEL_SERVICE = "service"
-    private var counter = 100
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -30,6 +29,8 @@ object Notifier {
         )
 
     fun post(context: Context, title: String, text: String) {
+        // The app is open on screen: the message is already visible there, so stay quiet.
+        if ((context.applicationContext as? VoxApp)?.inForeground == true) return
         try {
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -43,7 +44,7 @@ object Notifier {
                 .setContentIntent(openAppIntent(context))
                 .build()
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            nm.notify(counter++, n)
+            nm.notify(title.hashCode(), n) // one notification per chat; a new message replaces the old one
         } catch (e: Exception) {
             // Notifications are optional.
         }

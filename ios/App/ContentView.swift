@@ -166,15 +166,20 @@ private struct ChatsTab: View {
                     Spacer()
                     VoxButton(title: "+ Muster a squad", style: .dark, small: true, action: newGroup)
                 }
-                row(Messenger.mesh, title: "Open Vox-Net", preview: "All souls within vox-range", sigil: "✠", live: true)
+                row(Messenger.mesh, title: "Open Vox-Net", preview: "All souls within vox-range", sigil: "✠", live: true, unread: unread(Messenger.mesh))
                 ForEach(convos, id: \.self) { convo in
                     let title = convoTitle(convo, model.state)
-                    row(convo, title: title, preview: preview(for: convo), sigil: convo.hasPrefix("grp:") ? "☩" : String(title.prefix(1)).uppercased(), live: false)
+                    row(convo, title: title, preview: preview(for: convo), sigil: convo.hasPrefix("grp:") ? "☩" : String(title.prefix(1)).uppercased(), live: false, unread: unread(convo))
                 }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 4)
         }
+    }
+
+    private func unread(_ convo: String) -> Int {
+        let mark = model.readMarks[convo] ?? 0
+        return (model.state.messages[convo] ?? []).filter { !$0.outgoing && $0.kind != MsgKind.system && $0.ts > mark }.count
     }
 
     private func preview(for convo: String) -> String {
@@ -184,7 +189,7 @@ private struct ChatsTab: View {
         return last.text
     }
 
-    private func row(_ convo: String, title: String, preview: String, sigil: String, live: Bool) -> some View {
+    private func row(_ convo: String, title: String, preview: String, sigil: String, live: Bool, unread: Int) -> some View {
         Button { openChat(convo) } label: {
             Panel {
                 HStack(spacing: 12) {
@@ -201,6 +206,12 @@ private struct ChatsTab: View {
                         }
                     }
                     Spacer(minLength: 0)
+                    if unread > 0 {
+                        PText(unread > 99 ? "99+" : String(unread), size: 18, color: Color(hex: 0xFFD9D4), glow: false)
+                            .padding(.horizontal, 7)
+                            .background(Phos.blood)
+                            .overlay(Rectangle().stroke(Phos.bloodLight, lineWidth: 1))
+                    }
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 11)
@@ -555,7 +566,7 @@ struct GroupInfoView: View {
 
 struct CallView: View {
     @EnvironmentObject var model: AppModel
-    @State private var speaker = false
+    @State private var speaker = true
 
     var body: some View {
         let call = model.state.call
@@ -599,7 +610,13 @@ struct CallView: View {
                             }
                         }
                     }
-                    PText("Best within a few paces, or one or two vox-casters apart. Keep the screen lit.", size: 16, color: Phos.muted, glow: false, align: .center)
+                    if active {
+                        TimelineView(.periodic(from: .now, by: 1)) { _ in
+                            PText("MIC \(model.audio.micStatus)  ·  SENT \(call?.framesSent ?? 0)  ·  HEARD \(call?.framesReceived ?? 0)",
+                                  size: 16, color: model.audio.micStatus == "LIVE" ? Phos.green : Phos.amber, glow: false, align: .center)
+                        }
+                    }
+                    PText("Use the volume buttons to adjust. Best within a few paces. Keep the screen lit.", size: 16, color: Phos.muted, glow: false, align: .center)
                 }
             }
             .padding(.horizontal, 20)

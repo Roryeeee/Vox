@@ -78,6 +78,8 @@ data class CallInfo(
     val outgoing: Boolean,
     val state: Int,
     val startedAt: Long,
+    val framesSent: Int = 0,
+    val framesReceived: Int = 0,
 )
 
 class Snapshot(

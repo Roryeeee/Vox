@@ -9,6 +9,9 @@ import app.vox.net.InternetTransport
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Wires the Bluetooth transport, the messenger and audio together for the whole app process. */
 class Mesh(private val app: Application) {
@@ -41,6 +44,19 @@ class Mesh(private val app: Application) {
     fun applyInternet(enabled: Boolean, url: String, passphrase: String) {
         prefs.edit().putBoolean("enabled", enabled).putString("url", url.trim()).putString("pass", passphrase).apply()
         net.configure(enabled, url, passphrase)
+    }
+
+    // ---- unread tracking: "last time you looked at this chat", per conversation
+    private val readPrefs = app.getSharedPreferences("vox_read", 0)
+    private val _readMarks = MutableStateFlow(
+        readPrefs.all.mapNotNull { (k, v) -> (v as? Long)?.let { k to it } }.toMap(),
+    )
+    val readMarks: StateFlow<Map<String, Long>> = _readMarks.asStateFlow()
+
+    fun markRead(convo: String) {
+        val now = System.currentTimeMillis()
+        readPrefs.edit().putLong(convo, now).apply()
+        _readMarks.value = _readMarks.value + (convo to now)
     }
 
     fun start() = ble.start()

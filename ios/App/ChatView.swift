@@ -32,13 +32,20 @@ struct ChatView: View {
                             ForEach(messages) { m in
                                 BubbleView(msg: m, showName: isMesh || isGroup).id(m.id)
                             }
+                            Color.clear.frame(height: 1).id("bottom")
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                     }
-                    .onChange(of: messages.count) { _ in
-                        if let last = messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
+                    .onAppear {
+                        scrollToBottom(proxy, animated: false)
+                        model.markRead(convo)
                     }
+                    .onChange(of: messages.count) { _ in
+                        scrollToBottom(proxy)
+                        model.markRead(convo)
+                    }
+                    .onChange(of: messages.last?.id) { _ in scrollToBottom(proxy) }
                 }
                 Rectangle().fill(Phos.metalLight).frame(height: 2)
                 inputBar
@@ -53,6 +60,16 @@ struct ChatView: View {
                     model.messenger.sendFile(convo: convo, mime: Messenger.mimeImage, name: "photo.jpg", data: jpeg)
                 }
                 pickerItem = nil
+            }
+        }
+    }
+
+    private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool = true) {
+        DispatchQueue.main.async {
+            if animated {
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }
+            } else {
+                proxy.scrollTo("bottom", anchor: .bottom)
             }
         }
     }

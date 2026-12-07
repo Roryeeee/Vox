@@ -128,6 +128,11 @@ fun VoxRoot(mesh: Mesh) {
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
     val call by mesh.messenger.call.collectAsStateWithLifecycle()
+    // While a call is open the volume buttons must change the call volume, not the media volume.
+    LaunchedEffect(call != null) {
+        (context as? android.app.Activity)?.volumeControlStream =
+            if (call != null) android.media.AudioManager.STREAM_VOICE_CALL else android.media.AudioManager.USE_DEFAULT_STREAM_TYPE
+    }
 
     Box(Modifier.fillMaxSize()) {
         when (val s = screen) {

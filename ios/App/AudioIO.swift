@@ -53,6 +53,7 @@ private final class CallAudio {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetooth])
         try session.setActive(true)
+        try? session.overrideOutputAudioPort(.speaker) // loudspeaker by default
         let input = engine.inputNode
         try? input.setVoiceProcessingEnabled(true)
         engine.attach(player)
@@ -155,6 +156,15 @@ final class AudioIO {
 
     func onCallFrame(_ frame: Data) { call?.play(frame) }
 
+    /// Whether the app may use the microphone (shown on the call screen to help find problems).
+    var micStatus: String {
+        switch AVAudioSession.sharedInstance().recordPermission {
+        case .granted: return "LIVE"
+        case .denied: return "NO MIC ACCESS"
+        default: return "ASKING"
+        }
+    }
+
     func stopCall() {
         call?.stop()
         call = nil
@@ -196,6 +206,7 @@ final class AudioIO {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
             try AVAudioSession.sharedInstance().setActive(true)
             let player = try AVAudioPlayer(data: AudioIO.wav(pcm))
+            player.volume = 1.0
             clipPlayer = player
             player.play()
         } catch {

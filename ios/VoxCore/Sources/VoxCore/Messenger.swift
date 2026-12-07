@@ -77,6 +77,8 @@ public final class Messenger: LinkTransportListener {
         var seq = 0
         var lastVoiceAt: Int64 = 0
         var lastOfferAt: Int64 = 0
+        var sent = 0
+        var received = 0
 
         init(callId: Int, peerId: String, outgoing: Bool, state: Int, key: Data, createdAt: Int64) {
             self.callId = callId
@@ -703,7 +705,8 @@ public final class Messenger: LinkTransportListener {
 
     private func callInfo(_ c: ActiveCall) -> CallInfo {
         CallInfo(callId: c.callId, peerId: c.peerId, peerName: peerMap[c.peerId]?.nick ?? String(c.peerId.prefix(6)),
-                 outgoing: c.outgoing, state: c.state, startedAt: c.createdAt)
+                 outgoing: c.outgoing, state: c.state, startedAt: c.createdAt,
+                 framesSent: c.sent, framesReceived: c.received)
     }
 
     private func onCallPacket(_ p: Packet) {
@@ -747,7 +750,7 @@ public final class Messenger: LinkTransportListener {
         case CallState.inRinging:
             if now - call.createdAt > 40_000 { endCallInternal(notifyPeer: false) }
         default:
-            if now - call.lastVoiceAt > 10_000 { endCallInternal(notifyPeer: true) }
+            if now - call.lastVoiceAt > 10_000 { endCallInternal(notifyPeer: true) } else { uiDirty = true }
         }
     }
 
@@ -757,6 +760,7 @@ public final class Messenger: LinkTransportListener {
             guard let self, let call = self.activeCall, call.state == CallState.active, let rid = Data(hex: call.peerId) else { return }
             let seq = call.seq
             call.seq += 1
+            call.sent += 1
             let dir = call.outgoing ? 0 : 1
             guard let ct = Crypto.aeadSeal(key: call.key, nonce: Crypto.voiceNonce(callId: call.callId, dir: dir, seq: seq),
                                            aad: be32(call.callId), plain: frame) else { return }
@@ -773,6 +777,7 @@ public final class Messenger: LinkTransportListener {
         guard let frame = Crypto.aeadOpen(key: call.key, nonce: Crypto.voiceNonce(callId: call.callId, dir: dir, seq: seq),
                                           aad: be32(call.callId), data: pl.sub(8, pl.count)) else { return }
         call.lastVoiceAt = clock()
+        call.received += 1
         onVoiceFrame?(seq, frame)
     }
 

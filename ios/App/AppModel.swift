@@ -5,6 +5,8 @@ import VoxCore
 
 final class AppModel: ObservableObject {
     @Published var state = UIState()
+    /// "Last time you looked at this chat", per conversation, for the unread badges.
+    @Published var readMarks: [String: Int64] = (UserDefaults.standard.dictionary(forKey: "readMarks") as? [String: Int64]) ?? [:]
 
     let ble = BleTransport()
     let net = InternetTransport()
@@ -45,6 +47,11 @@ final class AppModel: ObservableObject {
             content.sound = .default
             UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
         }
+    }
+
+    func markRead(_ convo: String) {
+        readMarks[convo] = Int64(Date().timeIntervalSince1970 * 1000)
+        UserDefaults.standard.set(readMarks, forKey: "readMarks")
     }
 
     func startMesh() {

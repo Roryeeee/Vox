@@ -75,6 +75,8 @@ public struct CallInfo: Equatable {
     public let outgoing: Bool
     public let state: Int
     public let startedAt: Int64
+    public let framesSent: Int
+    public let framesReceived: Int
 }
 
 public struct Snapshot: Codable {

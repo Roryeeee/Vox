@@ -102,6 +102,8 @@ class Messenger(
         var seq = 0
         var lastVoiceAt = 0L
         var lastOfferAt = 0L
+        var sent = 0
+        var received = 0
     }
 
     private val peerMap = LinkedHashMap<String, PeerInfo>()
@@ -707,7 +709,7 @@ class Messenger(
     }
 
     private fun callInfo(c: ActiveCall) =
-        CallInfo(c.callId, c.peerId, peerMap[c.peerId]?.nick ?: c.peerId.take(6), c.outgoing, c.state, c.createdAt)
+        CallInfo(c.callId, c.peerId, peerMap[c.peerId]?.nick ?: c.peerId.take(6), c.outgoing, c.state, c.createdAt, c.sent, c.received)
 
     private fun publishCall() {
         _call.value = activeCall?.let { callInfo(it) }
@@ -758,7 +760,7 @@ class Messenger(
                 else if (now - call.lastOfferAt >= 2_000) sendOffer(call)
             }
             CallState.IN_RINGING -> if (now - call.createdAt > 40_000) endCallInternal(false)
-            CallState.ACTIVE -> if (now - call.lastVoiceAt > 10_000) endCallInternal(true)
+            CallState.ACTIVE -> if (now - call.lastVoiceAt > 10_000) endCallInternal(true) else publishCall()
         }
     }
 
@@ -767,6 +769,7 @@ class Messenger(
         val call = activeCall ?: return@post
         if (call.state != CallState.ACTIVE) return@post
         val seq = call.seq++
+        call.sent++
         val dir = if (call.outgoing) 0 else 1
         val ct = Crypto.aeadSeal(call.key, Crypto.voiceNonce(call.callId, dir, seq), call.callId.be32(), frame)
         router.send(build(PacketType.VOICE, call.peerId.unhex(), call.callId.be32() + seq.be32() + ct, Wire.VOICE_TTL, sign = false))
@@ -781,6 +784,7 @@ class Messenger(
         val dir = if (call.outgoing) 1 else 0
         val frame = Crypto.aeadOpen(call.key, Crypto.voiceNonce(call.callId, dir, seq), call.callId.be32(), pl.copyOfRange(8, pl.size)) ?: return
         call.lastVoiceAt = clock()
+        call.received++
         onVoiceFrame?.invoke(seq, frame)
     }
 

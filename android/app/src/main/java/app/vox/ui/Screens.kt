@@ -1,6 +1,8 @@
 package app.vox.ui
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -37,6 +39,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,6 +67,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.vox.Mesh
 import app.vox.core.CallInfo
@@ -99,6 +104,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.random.Random
 
 private fun convoTitle(convo: String, peers: List<PeerInfo>, groups: List<Group>): String = when {
@@ -193,6 +199,9 @@ private fun ChatsTab(mesh: Mesh, onOpenChat: (String) -> Unit, onNewGroup: () ->
     val all by m.messages.collectAsStateWithLifecycle()
     val peers by m.peers.collectAsStateWithLifecycle()
     val groups by m.groups.collectAsStateWithLifecycle()
+    val marks by mesh.readMarks.collectAsStateWithLifecycle()
+    fun unread(convo: String): Int =
+        all[convo].orEmpty().count { !it.outgoing && it.kind != MsgKind.SYSTEM && it.ts > (marks[convo] ?: 0L) }
     val keys = (all.keys + groups.map { "grp:" + it.id }).filter { it != Messenger.MESH }
         .sortedByDescending { all[it]?.lastOrNull()?.ts ?: 0L }
 
@@ -202,7 +211,7 @@ private fun ChatsTab(mesh: Mesh, onOpenChat: (String) -> Unit, onNewGroup: () ->
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = Messenger.MESH) {
-                ConvoRow("Open Vox-Net", "All souls within vox-range", "✠", live = true) { onOpenChat(Messenger.MESH) }
+                ConvoRow("Open Vox-Net", "All souls within vox-range", "✠", live = true, unread = unread(Messenger.MESH)) { onOpenChat(Messenger.MESH) }
             }
             items(keys, key = { it }) { convo ->
                 val last = all[convo]?.lastOrNull()
@@ -213,14 +222,14 @@ private fun ChatsTab(mesh: Mesh, onOpenChat: (String) -> Unit, onNewGroup: () ->
                     last.kind == MsgKind.VOICE -> "[ VOX-CLIP ]"
                     else -> last.text
                 }
-                ConvoRow(title, preview, if (convo.startsWith("grp:")) "☩" else title.take(1).uppercase()) { onOpenChat(convo) }
+                ConvoRow(title, preview, if (convo.startsWith("grp:")) "☩" else title.take(1).uppercase(), unread = unread(convo)) { onOpenChat(convo) }
             }
         }
     }
 }
 
 @Composable
-private fun ConvoRow(title: String, preview: String, sigil: String, live: Boolean = false, onClick: () -> Unit) {
+private fun ConvoRow(title: String, preview: String, sigil: String, live: Boolean = false, unread: Int = 0, onClick: () -> Unit) {
     Panel(Modifier.fillMaxWidth(), onClick = onClick) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -233,6 +242,13 @@ private fun ConvoRow(title: String, preview: String, sigil: String, live: Boolea
                     if (live) Box(Modifier.padding(end = 6.dp).size(7.dp).clip(CircleShape).background(Phos.Green))
                     PText(preview, size = 18.sp, color = Phos.Muted, glow = false, maxLines = 1)
                 }
+            }
+            if (unread > 0) {
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier.clip(CutCornerShape(4.dp)).background(Phos.Blood).border(1.dp, Phos.BloodLight, CutCornerShape(4.dp))
+                        .padding(horizontal = 7.dp, vertical = 1.dp),
+                ) { PText(if (unread > 99) "99+" else unread.toString(), size = 18.sp, color = Color(0xFFFFD9D4), glow = false) }
             }
         }
     }
@@ -474,6 +490,25 @@ private fun compressImage(context: Context, uri: Uri): ByteArray? {
     }
 }
 
+/** Returns a function that runs `action` once the microphone permission is granted, asking for it first if needed. */
+@Composable
+private fun rememberMicGate(): ((() -> Unit) -> Unit) {
+    val context = LocalContext.current
+    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) pending?.invoke()
+        pending = null
+    }
+    return { action ->
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            action()
+        } else {
+            pending = action
+            launcher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+}
+
 @Composable
 fun ChatScreen(mesh: Mesh, convo: String, onBack: () -> Unit, onGroupInfo: (String) -> Unit) {
     val m = mesh.messenger
@@ -485,7 +520,30 @@ fun ChatScreen(mesh: Mesh, convo: String, onBack: () -> Unit, onGroupInfo: (Stri
     var text by remember { mutableStateOf("") }
     var recording by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    LaunchedEffect(list.size) { if (list.isNotEmpty()) listState.animateScrollToItem(list.size - 1) }
+    val scope = rememberCoroutineScope()
+    val micGate = rememberMicGate()
+    // True when the newest message is on screen (or the list is empty).
+    val atBottom by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()
+            last == null || last.index >= info.totalItemsCount - 1
+        }
+    }
+    var seenCount by remember { mutableIntStateOf(list.size) }
+    LaunchedEffect(list.size, list.lastOrNull()?.id) {
+        if (list.isEmpty()) return@LaunchedEffect
+        val firstOpen = seenCount == 0 || listState.firstVisibleItemIndex == 0 && listState.layoutInfo.totalItemsCount == 0
+        if (atBottom || list.last().outgoing || firstOpen) {
+            listState.scrollToItem(list.lastIndex)
+            seenCount = list.size
+        }
+    }
+    LaunchedEffect(atBottom) { if (atBottom) seenCount = list.size }
+    LaunchedEffect(list.size, list.lastOrNull()?.id) { mesh.markRead(convo) }
+    LaunchedEffect(Unit) {
+        if (list.isNotEmpty()) listState.scrollToItem(list.lastIndex) // open at the newest message
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -501,7 +559,7 @@ fun ChatScreen(mesh: Mesh, convo: String, onBack: () -> Unit, onGroupInfo: (Stri
             VoxButton("‹ Back", onBack, style = BtnStyle.Dark, small = true)
             GothicTitle(convoTitle(convo, peers, groups), Modifier.weight(1f).padding(horizontal = 6.dp), size = 22.sp)
             if (convo.startsWith("dm:")) {
-                VoxButton("Vox-Link", { m.startCall(convo.removePrefix("dm:")) }, small = true)
+                VoxButton("Vox-Link", { micGate { m.startCall(convo.removePrefix("dm:")) } }, small = true)
             } else if (convo.startsWith("grp:")) {
                 VoxButton("Roster", { onGroupInfo(convo.removePrefix("grp:")) }, small = true)
             } else {
@@ -513,11 +571,21 @@ fun ChatScreen(mesh: Mesh, convo: String, onBack: () -> Unit, onGroupInfo: (Stri
             "+++ CHANNEL OPEN · SEALED +++", Modifier.fillMaxWidth().padding(top = 6.dp), size = 16.sp, color = Phos.GreenDim,
             glow = false, textAlign = TextAlign.Center,
         )
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(), state = listState,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(list, key = { it.id }) { msg -> MessageBubble(mesh, msg, showName = convo == Messenger.MESH || convo.startsWith("grp:")) }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                Modifier.fillMaxSize(), state = listState,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(list, key = { it.id }) { msg -> MessageBubble(mesh, msg, showName = convo == Messenger.MESH || convo.startsWith("grp:")) }
+            }
+            val unseen = list.size - seenCount
+            if (!atBottom && unseen > 0) {
+                VoxButton(
+                    "▼ $unseen new transmission" + if (unseen > 1) "s" else "",
+                    { scope.launch { listState.animateScrollToItem(list.lastIndex); seenCount = list.size } },
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), small = true,
+                )
+            }
         }
         Box(Modifier.fillMaxWidth().height(2.dp).background(Phos.MetalLight))
         Row(
@@ -533,12 +601,16 @@ fun ChatScreen(mesh: Mesh, convo: String, onBack: () -> Unit, onGroupInfo: (Stri
                     if (recording) "Release" else "Hold to Vox", recording,
                     Modifier.pointerInput(convo) {
                         detectTapGestures(onPress = {
-                            recording = true
-                            mesh.audio.startClip()
-                            tryAwaitRelease()
-                            recording = false
-                            val clip = mesh.audio.finishClip()
-                            if (clip != null) m.sendFile(convo, Messenger.MIME_VOICE, "voice note", clip)
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                micGate {}
+                            } else {
+                                recording = true
+                                mesh.audio.startClip()
+                                tryAwaitRelease()
+                                recording = false
+                                val clip = mesh.audio.finishClip()
+                                if (clip != null) m.sendFile(convo, Messenger.MIME_VOICE, "voice note", clip)
+                            }
                         })
                     },
                 )
@@ -701,7 +773,9 @@ fun GroupInfoScreen(mesh: Mesh, gid: String, onBack: () -> Unit) {
 @Composable
 fun CallOverlay(mesh: Mesh, call: CallInfo) {
     val m = mesh.messenger
-    var speaker by remember { mutableStateOf(false) }
+    var speaker by remember { mutableStateOf(true) }
+    val micGate = rememberMicGate()
+    val micStatus by mesh.audio.micStatus.collectAsStateWithLifecycle()
     var seconds by remember { mutableIntStateOf(0) }
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(call.state) {
@@ -775,11 +849,17 @@ fun CallOverlay(mesh: Mesh, call: CallInfo) {
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (call.state == CallState.IN_RINGING) VoxButton("Open link", { m.acceptCall() })
+                    if (call.state == CallState.IN_RINGING) VoxButton("Open link", { micGate { m.acceptCall() } })
                     VoxButton(if (call.state == CallState.IN_RINGING) "Decline" else "Sever link", { m.endCall() }, style = BtnStyle.Danger)
                     if (active) VoxButton(if (speaker) "Vox-Horn on" else "Vox-Horn", { speaker = !speaker; mesh.audio.setSpeaker(speaker) }, style = BtnStyle.Dark)
                 }
-                PText("Best within a few paces, or one or two vox-casters apart. Keep the screen lit.", size = 16.sp, color = Phos.Muted, glow = false, textAlign = TextAlign.Center)
+                if (active) {
+                    PText(
+                        "MIC ${micStatus}  ·  SENT ${call.framesSent}  ·  HEARD ${call.framesReceived}",
+                        size = 16.sp, color = if (micStatus == "LIVE") Phos.Green else Phos.Amber, glow = false, textAlign = TextAlign.Center,
+                    )
+                }
+                PText("Use the volume buttons to adjust. Best within a few paces. Keep the screen lit.", size = 16.sp, color = Phos.Muted, glow = false, textAlign = TextAlign.Center)
             }
         }
     }

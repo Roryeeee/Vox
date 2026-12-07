@@ -22,8 +22,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - run: gradle --no-daemon assembleDebug
+      - name: Build APK
+        run: gradle --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: vox-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
+      # Tests run after the APK is saved, so a failing test never blocks the download.
+      - name: Unit tests
+        continue-on-error: true
+        run: gradle --no-daemon test

@@ -1,79 +1,74 @@
-# Vox Wire Protocol — v0.1 (draft)
+# Vox Wire Protocol — v0.2
 
-Both apps MUST produce and parse byte-identical packets. All multi-byte integers are **big-endian**.
-Test vectors in `protocol/test-vectors/` are the arbiter when the two implementations disagree.
+Android and iOS MUST produce and parse byte-identical data. Multi-byte integers are **big-endian**.
+`MAX_PACKET = 182` bytes: every packet written to Bluetooth is at most this long (fits the default 185-byte ATT MTU).
 
 ## 1. BLE transport
 
 | Item | Value |
 |---|---|
-| Service UUID | `72f7ffbb-278a-4bba-b0f1-66d9528c3583` (frozen) |
-| Characteristic UUID | `a2e356d5-51a1-438b-bbfb-0187f102f388` (frozen); one characteristic, properties: write-without-response + notify |
-| Roles | every device is both peripheral (advertise + accept writes) and central (scan + connect) |
-| MTU | request 512; use `min(negotiated - 3, 512)` as the chunk size |
-| Framing | one Vox packet per GATT write/notify, or one `FRAGMENT` packet if larger than the chunk size |
+| Service UUID | `72f7ffbb-278a-4bba-b0f1-66d9528c3583` |
+| Characteristic UUID | `a2e356d5-51a1-438b-bbfb-0187f102f388` (write-without-response + notify) |
+| Roles | every phone is both peripheral (advertises, GATT server) and central (scans, GATT client) |
+| Framing | one Vox packet per GATT write/notify |
+| Duplicate links | two phones usually connect both ways. After the first ANNOUNCE on a link, the pair keeps only the link where the **lower peer ID is the central**; the other is "redundant" (not used for sending) and its central side disconnects. |
 
-## 2. Packet format
+## 2. Packet
 
 ```
-offset  size  field
-0       1     version        = 1
-1       1     type           (see §3)
-2       1     ttl            hops remaining, 0..7; relay only if ttl > 1, then ttl-1
-3       1     flags          bit0 HAS_RECIPIENT, bit1 HAS_SIGNATURE, bit2 COMPRESSED
-4       8     timestamp_ms   unix ms of creation
-12      8     sender_id      first 8 bytes of SHA-256(static Noise public key)
-20      8     recipient_id   present only if HAS_RECIPIENT (else broadcast)
-..      2     payload_len
-..      n     payload
-..      64    signature      present only if HAS_SIGNATURE (Ed25519 over all preceding bytes, ttl zeroed)
+ver(1)=1  type(1)  ttl(1)  flags(1)  timestamp_ms(8)  sender(8)  [recipient(8)]  payload_len(2)  payload  [signature(64)]
+flags: bit0 HAS_RECIPIENT, bit1 HAS_SIGNATURE
 ```
-
-- `ttl` is excluded from the signature (set to 0 when signing/verifying) so relays can decrement it.
-- `COMPRESSED`: payload is raw DEFLATE; only used if it actually shrinks the payload and payload > 100 bytes.
-- **Message ID** (dedupe key) = `sender_id || timestamp_ms || type` (17 bytes).
-- Relays keep a cache of seen message IDs for 5 minutes (cap 10 000 entries) and drop repeats.
-- Packets with a timestamp more than 10 minutes from local time are dropped (except store-and-forward replays, which carry the original timestamp inside a signed envelope — M5).
+- `sender` = first 8 bytes of SHA-256(sender's X25519 public key).
+- `timestamp_ms` is strictly increasing per sender (`max(now, last+1)`).
+- Signature: Ed25519 over the packet bytes up to the end of the payload, with `ttl` set to 0 and the SIGNED flag set.
+- **Dedupe key** = sender ‖ timestamp ‖ type ‖ first 6 payload bytes. Seen keys are remembered (cap 8000).
+- Relay: when a packet arrives with `ttl > 1` and is not addressed to me, re-send it with `ttl-1` to every link except the one it came from. A packet sent with ttl N reaches nodes up to N hops away.
 
 ## 3. Packet types
 
-| Hex | Name | Notes |
-|---|---|---|
-| 0x01 | ANNOUNCE | nickname, static Noise pubkey, Ed25519 pubkey; signed; broadcast on connect and every 30 s |
-| 0x02 | PUBLIC_MSG | UTF-8 text, broadcast, signed |
-| 0x03 | NOISE_HANDSHAKE | Noise XX message 1/2/3; addressed |
-| 0x04 | PRIVATE_MSG | Noise transport ciphertext; addressed |
-| 0x05 | ACK | delivery / read receipt for a message ID |
-| 0x06 | FRAGMENT | see §4 |
-| 0x07 | GROUP_KEY | group key sent over a Noise session |
-| 0x08 | GROUP_MSG | ChaCha20-Poly1305 under the group key |
-| 0x09 | FILE_META | file id, name, size, mime, chunk count, hash |
-| 0x0A | FILE_CHUNK | file id, index, bytes |
-| 0x0B | CALL_OFFER | call id, codec params |
-| 0x0C | CALL_ANSWER | accept / reject |
-| 0x0D | CALL_END | |
-| 0x0E | VOICE_FRAME | call id, seq, Opus frame; TTL ≤ 2, never stored or retried |
-| 0x0F | PTT_VOICE | push-to-talk clip, sent as a file with `mime=audio/opus` |
+| # | Name | Payload | Signed | Addressed |
+|---|---|---|---|---|
+| 1 | ANNOUNCE | `xPub(32) edPub(32) nickLen(1) nick` | yes | broadcast (ttl 7), every 10 s and on new link |
+| 2 | PUBLIC_MSG | UTF-8 text | yes | broadcast |
+| 3 | PRIVATE_MSG | sealed box (§5) of an *inner message* (§4) | yes | recipient |
+| 4 | GROUP_MSG | `gid(8) epoch(1) nonce(12) aead(inner)` | yes | broadcast |
+| 5 | FRAGMENT | `fragId(4) index(1) total(1) data` | no | broadcast |
+| 6 | FILE_CHUNK | `fileId(8) index(2) aead(chunk)` | no | broadcast |
+| 7 | FILE_NACK | `fileId(8) count(1) index(2)*count` | no | file sender |
+| 8 | CALL | `kind(1) callId(4) [sealed key]` — kinds: 1 OFFER (with sealed 32-byte call key), 2 ANSWER, 3 REJECT, 4 END | yes | peer |
+| 9 | VOICE | `callId(4) seq(4) aead(adpcm frame)` | no | peer, ttl 2 |
 
-## 4. Fragmentation
+**Fragmentation.** A packet longer than 182 bytes is cut into pieces of 154 bytes. Each piece is sent as a FRAGMENT packet with the original sender, timestamp and ttl. Relays forward fragments individually; the destination re-assembles the inner packet (≤ 255 fragments) and handles it. Incomplete sets are dropped after 40 s.
 
-`FRAGMENT` payload: `fragment_id (4B) | index (2B) | total (2B) | original_type (1B) | bytes`.
-Fragments are relayed individually, reassembled only at the destination, and discarded after 30 s without completion.
+## 4. Inner messages (inside PRIVATE_MSG or GROUP_MSG)
+
+First byte is the kind:
+
+| Kind | Body |
+|---|---|
+| 1 TEXT | `msgId(8) utf8` |
+| 2 RECEIPT (private only) | `msgId(8) status(1)` (1 = delivered) |
+| 3 INVITE (private only) | `msgId(8) gid(8) epoch(1) key(32) nameLen(1) name count(1) members(8×count)` |
+| 4 FILE | `msgId(8) fileId(8) key(32) size(4) chunks(2) chunkSize(2) mimeLen(1) mime name(rest)` |
 
 ## 5. Cryptography
 
-- Identity: static X25519 key (Noise) + Ed25519 signing key, generated on first run, stored in Keystore/Keychain.
-- Private messages: **Noise_XX_25519_ChaChaPoly_SHA256**, handshake carried in `NOISE_HANDSHAKE` packets.
-- Group messages: 32-byte symmetric key per group, nonce = 96-bit random, rotated when a member is removed.
-- Verification: contacts compare a fingerprint (SHA-256 of both static keys, shown as 8 groups of 4 hex chars) or scan a QR code.
+- Identity: X25519 key + Ed25519 key, generated on first run.
+- **Sealed box** (private messages): ephemeral X25519 key `e`. `shared = X25519(e, recipientX)`; `key = HKDF-SHA256(ikm=shared, salt=ePub, info="vox-sealed-v1", 32)`; ChaCha20-Poly1305 with random 12-byte nonce and AAD = `senderId ‖ recipientId`. Output: `ePub(32) nonce(12) ciphertext‖tag(16)`.
+- **Group**: random 32-byte key per group *epoch*. AEAD = ChaCha20-Poly1305, AAD = `gid ‖ epoch ‖ senderId`. When the owner removes a member, the epoch increases and a new key is sent (INVITE) to the remaining members.
+- **File chunks**: per-file random key (sent in the FILE inner message). Chunk size 1024. Nonce = `fileId(8) ‖ index(2) ‖ 00 00`, AAD = `fileId`.
+- **Voice**: per-call key (in the sealed OFFER). Nonce = `callId(4) ‖ dir(1) ‖ seq(4) ‖ 00 00 00` where dir = 0 for caller→callee and 1 for callee→caller. AAD = `callId`.
+- Fingerprint (shown to compare in person) = first 16 bytes of SHA-256(xPub ‖ edPub), as hex in groups of 4.
 
-## 6. Privacy rules
+## 6. Audio
 
-- Private/group payloads are padded to a multiple of 256 bytes before encryption.
-- `sender_id` rotates when the identity is reset; no phone numbers, emails or accounts.
-- A panic wipe deletes keys, messages and contacts.
+IMA ADPCM, 8 kHz mono, 240-sample frames (30 ms). Frame = `predictor(int16) index(1) 120 bytes` = 123 bytes. The first sample's code is the low nibble. Encoder state carries on between frames; the header holds the state at the frame start so a lost frame only causes a short glitch.
+Voice notes are files with `mime = audio/x-vox-adpcm`: frames concatenated, max 500 frames (15 s). Photos are JPEG (`image/jpeg`, ≤ ~50 KB).
 
-## 7. Open questions
+## 7. Reliability model
 
-- Decide Wi-Fi Direct upgrade handshake (M8).
-- Nostr event kinds for internet fallback (M9).
+- Private messages and invites: kept in the sender's outbox and re-sent (every ~12 s while the peer is online, and when the peer re-appears) until a RECEIPT arrives. This is store-and-forward at the sender, not inside relays.
+- Public and group messages: best effort.
+- Files: the receiver asks for missing chunks (FILE_NACK) every ~4 s of no progress; the sender keeps the file and key.
+- Calls: OFFER is re-sent every 2 s for 30 s. Voice frames are never retried.
